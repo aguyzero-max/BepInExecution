@@ -1,0 +1,70 @@
+name: Deploy BepInDump to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy.yml'
+      - 'site/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unpack the app source
+        run: |
+          cat site/source.b64.* | base64 -d > /tmp/bepindump-source.zip.xz
+          xz -dc /tmp/bepindump-source.zip.xz > /tmp/bepindump-source.zip
+          mkdir -p /tmp/bepindump
+          unzip -q /tmp/bepindump-source.zip -d /tmp/bepindump
+          ls /tmp/bepindump/bepindump/app
+
+      - name: Install packages and build
+        working-directory: /tmp/bepindump/bepindump/app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Collect the site files
+        run: |
+          mkdir -p _site
+          cp /tmp/bepindump/bepindump/app/dist/index.html _site/index.html
+          touch _site/.nojekyll
+          ls -la _site
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
