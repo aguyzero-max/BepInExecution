@@ -21,43 +21,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@v4
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Unpack the app source
+      - name: Decode source archive
         run: |
-          cat site/source.b64.* | base64 -d > /tmp/bepindump-source.zip.xz
-          xz -dc /tmp/bepindump-source.zip.xz > /tmp/bepindump-source.zip
           mkdir -p /tmp/bepindump
-          unzip -q /tmp/bepindump-source.zip -d /tmp/bepindump
-          ls /tmp/bepindump/bepindump/app
-
-      - name: Install packages and build
-        working-directory: /tmp/bepindump/bepindump/app
+          cat site/source.b64.* | tr -d '\n' | base64 -d | tar -xJ -C /tmp/bepindump
+      - name: Build app
         run: |
-          npm ci --no-audit --no-fund
+          cd /tmp/bepindump/bepindump
+          npm ci
           npm run build
-
-      - name: Collect the site files
+      - name: Prepare Pages artifact
         run: |
           mkdir -p _site
-          cp /tmp/bepindump/bepindump/app/dist/index.html _site/index.html
+          cp /tmp/bepindump/bepindump/dist/index.html _site/index.html
           touch _site/.nojekyll
-          ls -la _site
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload the site artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -65,6 +50,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4
